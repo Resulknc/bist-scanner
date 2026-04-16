@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  scanner:
+    build: .
+    container_name: bist-scanner
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://postgres:${DB_PASSWORD}@postgres:5432/bistscanner
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - bist-network
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: bist-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bistscanner
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bist-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: bist-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bist-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  bist-network:
+    driver: bridge
+    name: bist-network

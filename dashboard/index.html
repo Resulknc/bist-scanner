@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BIST Scanner</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:       #0f1117;
+  --card:     #1c1f2e;
+  --border:   #2a2d3e;
+  --text:     #e1e4e8;
+  --muted:    #8b8fa8;
+  --accent:   #4f8ef7;
+  --green:    #2ea043;
+  --red:      #f85149;
+  --yellow:   #d29922;
+  --radius:   8px;
+  --font:     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; }
+a { color: var(--accent); text-decoration: none; }
+
+/* ── Header ── */
+header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 100; gap: 12px;
+}
+.logo { font-size: 18px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.header-right { display: flex; gap: 20px; align-items: center; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+.status-indicator { display: flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+.dot.red { background: var(--red); }
+.btn-scan {
+  padding: 6px 14px; background: var(--accent); color: #fff; border: none;
+  border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600;
+}
+.btn-scan:hover { background: #3a7de0; }
+.btn-scan:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Layout ── */
+.container { max-width: 1440px; margin: 0 auto; padding: 20px 24px; }
+
+/* ── Cards ── */
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 18px 20px;
+}
+.card-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; }
+.card-value { font-size: 30px; font-weight: 700; line-height: 1; }
+.pos  { color: var(--green); }
+.neg  { color: var(--red); }
+.acc  { color: var(--accent); }
+
+/* ── Section header ── */
+.sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+.sec-title { font-size: 15px; font-weight: 600; }
+.filters { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.f-btn {
+  padding: 4px 12px; border: 1px solid var(--border); border-radius: 20px;
+  background: transparent; color: var(--muted); cursor: pointer; font-size: 12px;
+}
+.f-btn:hover, .f-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+select.f-sel {
+  padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--card); color: var(--text); font-size: 12px; cursor: pointer;
+}
+
+/* ── Table ── */
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 24px; }
+table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+th {
+  padding: 9px 14px; text-align: left; font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted);
+  background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 0;
+}
+td { padding: 9px 14px; border-bottom: 1px solid var(--border); }
+tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: rgba(79,142,247,0.06); cursor: pointer; }
+.badge {
+  display: inline-block; padding: 2px 9px; border-radius: 12px;
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px;
+}
+.b-open    { background: rgba(79,142,247,0.18); color: var(--accent); }
+.b-win     { background: rgba(46,160,67,0.18);  color: var(--green); }
+.b-loss    { background: rgba(248,81,73,0.18);  color: var(--red); }
+.b-neutral { background: rgba(139,143,168,0.18);color: var(--muted); }
+.score-hi  { color: var(--green); font-weight: 700; }
+.score-mid { color: var(--yellow); font-weight: 600; }
+
+/* ── Charts ── */
+.charts { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 24px; }
+.chart-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; }
+.chart-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 14px; }
+
+/* ── Modal ── */
+.overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+  z-index: 1000; justify-content: center; align-items: center; padding: 16px;
+}
+.overlay.open { display: flex; }
+.modal {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  width: 580px; max-width: 100%; max-height: 88vh; overflow-y: auto;
+}
+.modal-hdr {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 18px 22px 14px; border-bottom: 1px solid var(--border);
+}
+.modal-ticker { font-size: 22px; font-weight: 800; }
+.modal-close { background: none; border: none; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; }
+.modal-body { padding: 18px 22px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+.di label { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px; }
+.di span  { font-size: 16px; font-weight: 600; }
+.ai-panel { background: rgba(79,142,247,0.07); border: 1px solid rgba(79,142,247,0.25); border-radius: 6px; padding: 14px; }
+.ai-title { font-size: 12px; color: var(--accent); font-weight: 700; margin-bottom: 8px; }
+.ai-text  { font-size: 13px; line-height: 1.65; color: var(--text); }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; bottom: 24px; right: 24px; background: var(--accent);
+  color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 13px;
+  opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 9999;
+}
+#toast.show { opacity: 1; }
+
+/* ── Login Modal ── */
+#loginModal {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+  z-index: 9000; justify-content: center; align-items: center;
+}
+.login-box {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 36px 40px; width: 340px; text-align: center;
+}
+.login-box h2 { font-size: 20px; font-weight: 700; margin-bottom: 8px; color: var(--accent); }
+.login-box p  { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+.login-box input {
+  width: 100%; padding: 10px 14px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text); font-size: 14px; margin-bottom: 12px;
+}
+.login-box input:focus { outline: none; border-color: var(--accent); }
+.login-box button {
+  width: 100%; padding: 10px; background: var(--accent); color: #fff; border: none;
+  border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.login-box button:hover { background: #3a7de0; }
+.btn-logout {
+  padding: 5px 12px; background: transparent; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 12px;
+}
+.btn-logout:hover { border-color: var(--red); color: var(--red); }
+
+/* ── Responsive ── */
+@media (max-width: 960px) {
+  .cards { grid-template-columns: repeat(2, 1fr); }
+  .charts { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .cards { grid-template-columns: 1fr 1fr; }
+  .header-right { gap: 10px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ Header ═══ -->
+<header>
+  <div class="logo">🔍 BIST Scanner</div>
+  <div class="header-right">
+    <span id="last-scan-txt">Yükleniyor...</span>
+    <span class="status-indicator">
+      <span class="dot" id="status-dot"></span>
+      <span id="status-txt">Bağlanıyor</span>
+    </span>
+    <span id="ws-dot" title="WebSocket" style="color:var(--muted)">●</span>
+    <button class="btn-scan" id="btn-scan" onclick="triggerScan()">▶ Tara</button>
+    <button class="btn-logout" onclick="logout()">Çıkış</button>
+  </div>
+</header>
+
+<!-- ═══ Login Modal ═══ -->
+<div id="loginModal">
+  <div class="login-box">
+    <h2>🔍 BIST Scanner</h2>
+    <p>API Anahtarı</p>
+    <input type="password" id="apiKeyInput" placeholder="API key girin..."
+           onkeydown="if(event.key==='Enter') login()">
+    <button onclick="login()">Giriş</button>
+    <p id="loginError" style="color:var(--red);display:none;margin-top:10px;font-size:13px">Hatalı key</p>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- ═══ Summary Cards ═══ -->
+  <div class="cards">
+    <div class="card"><div class="card-label">Bugün Sinyal</div><div class="card-value acc" id="c-today">—</div></div>
+    <div class="card"><div class="card-label">Açık Pozisyon</div><div class="card-value" id="c-open">—</div></div>
+    <div class="card"><div class="card-label">Win Rate</div><div class="card-value pos" id="c-winrate">—</div></div>
+    <div class="card"><div class="card-label">Ort. Getiri</div><div class="card-value" id="c-return">—</div></div>
+  </div>
+
+  <!-- ═══ Signal Table ═══ -->
+  <div class="sec-head">
+    <span class="sec-title">Sinyaller</span>
+    <div class="filters">
+      <button class="f-btn active" data-f="ALL"     onclick="setFilter(this)">Tümü</button>
+      <button class="f-btn"        data-f="OPEN"    onclick="setFilter(this)">Açık</button>
+      <button class="f-btn"        data-f="WIN"     onclick="setFilter(this)">Kazanan</button>
+      <button class="f-btn"        data-f="LOSS"    onclick="setFilter(this)">Kaybeden</button>
+      <select class="f-sel" id="days-sel" onchange="loadSignals()">
+        <option value="7">7 Gün</option>
+        <option value="30" selected>30 Gün</option>
+        <option value="90">90 Gün</option>
+      </select>
+    </div>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Ticker</th><th>Skor</th><th>Tip</th><th>Pattern</th>
+          <th>MTF</th><th>RSI</th><th>Hacim</th><th>Stop</th>
+          <th>Hedef 1</th><th>Durum</th><th>Tarih</th>
+        </tr>
+      </thead>
+      <tbody id="sig-tbody">
+        <tr><td colspan="11" style="text-align:center;color:var(--muted);padding:32px">Yükleniyor...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ═══ Charts ═══ -->
+  <div class="charts">
+    <div class="chart-card">
+      <div class="chart-title">Kümülatif Getiri (%)</div>
+      <canvas id="perf-chart" height="110"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Pattern Başarı Oranı</div>
+      <canvas id="pat-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- ═══ Watchlist ═══ -->
+  <div class="sec-head"><span class="sec-title">İzleme Listesi</span></div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr><th>Ticker</th><th>Skor</th><th>Sinyal Tipi</th><th>Kaynak</th><th>Son Kontrol</th><th>Durum</th></tr>
+      </thead>
+      <tbody id="wl-tbody">
+        <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:28px">Yükleniyor...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div><!-- /container -->
+
+<!-- ═══ Signal Detail Modal ═══ -->
+<div class="overlay" id="overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal">
+    <div class="modal-hdr">
+      <span class="modal-ticker" id="m-ticker">—</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-grid">
+        <div class="di"><label>Skor</label><span id="m-score">—</span></div>
+        <div class="di"><label>Sinyal Tipi</label><span id="m-type">—</span></div>
+        <div class="di"><label>Fiyat</label><span id="m-close">—</span></div>
+        <div class="di"><label>RSI</label><span id="m-rsi">—</span></div>
+        <div class="di"><label>Stop Loss</label><span id="m-stop" style="color:var(--red)">—</span></div>
+        <div class="di"><label>Hedef 1</label><span id="m-t1" style="color:var(--green)">—</span></div>
+        <div class="di"><label>Hedef 2</label><span id="m-t2" style="color:var(--green)">—</span></div>
+        <div class="di"><label>Risk/Ödül</label><span id="m-rr">—</span></div>
+        <div class="di"><label>Hacim Oranı</label><span id="m-vol">—</span></div>
+        <div class="di"><label>MTF Onayı</label><span id="m-mtf">—</span></div>
+        <div class="di"><label>Pattern</label><span id="m-pat">—</span></div>
+        <div class="di"><label>Durum</label><span id="m-status">—</span></div>
+      </div>
+      <div class="ai-panel" id="ai-panel" style="display:none">
+        <div class="ai-title">🤖 AI Analizi</div>
+        <div class="ai-text" id="m-ai">—</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- ═══════════════════════════════════════════════════════════ JavaScript ═══ -->
+<script>
+'use strict';
+
+/* ── state ────────────────────────────────────────────────────────────────── */
+let _signals    = [];
+let _filter     = 'ALL';
+let _perfChart  = null;
+let _patChart   = null;
+
+/* ── auth ─────────────────────────────────────────────────────────────────── */
+async function login() {
+  const key = document.getElementById('apiKeyInput').value;
+  const res = await fetch('/api/scanner/status', { headers: {'X-API-Key': key} });
+  if (res.ok) {
+    localStorage.setItem('bist_api_key', key);
+    document.getElementById('loginModal').style.display = 'none';
+    loadDashboard();
+  } else {
+    document.getElementById('loginError').style.display = 'block';
+  }
+}
+
+function logout() {
+  localStorage.removeItem('bist_api_key');
+  location.reload();
+}
+
+/* ── helpers ──────────────────────────────────────────────────────────────── */
+async function apiFetch(url, opts = {}) {
+  const key = localStorage.getItem('bist_api_key');
+  opts.headers = Object.assign({}, opts.headers, {'X-API-Key': key});
+  return fetch(url, opts);
+}
+
+async function api(path) {
+  const r = await apiFetch(path);
+  if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+  return r.json();
+}
+
+function toast(msg, ms = 3000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function fmt(v, dec = 2) {
+  if (v == null || v === '') return '—';
+  return (+v).toFixed(dec);
+}
+
+function mtfIcon(m) {
+  return { CONFIRMED:'✅', CONFLICT:'⚠️', PARTIAL:'🔶' }[m] || '—';
+}
+
+function statusBadge(s) {
+  const cls   = { OPEN:'b-open', WIN:'b-win', LOSS:'b-loss', NEUTRAL:'b-neutral' }[s] || 'b-neutral';
+  const label = { OPEN:'Açık', WIN:'Kazandı', LOSS:'Kaybetti', NEUTRAL:'Nötr' }[s] || s;
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function scoreClass(v) {
+  return v >= 7 ? 'score-hi' : v >= 5.5 ? 'score-mid' : '';
+}
+
+/* ── signal table ─────────────────────────────────────────────────────────── */
+async function loadSignals() {
+  const days   = document.getElementById('days-sel').value;
+  const status = _filter === 'ALL' ? '' : `&status=${_filter}`;
+  try {
+    _signals = await api(`/api/signals?limit=200&days=${days}${status}`);
+    renderSignals();
+  } catch(e) { console.error('loadSignals:', e); }
+}
+
+function setFilter(btn) {
+  _filter = btn.dataset.f;
+  document.querySelectorAll('.f-btn').forEach(b => b.classList.toggle('active', b === btn));
+  loadSignals();
+}
+
+function renderSignals() {
+  const tbody = document.getElementById('sig-tbody');
+  if (!_signals.length) {
+    tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:32px">Sinyal bulunamadı.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = _signals.map((s, i) => {
+    const sc  = s.score ?? 0;
+    const pat = s.pattern ? (s.pattern + (s.pattern_confidence >= 0.8 ? '⭐' : '')) : '—';
+    return `<tr onclick="openModal(${i})">
+      <td style="font-weight:700">${s.ticker}</td>
+      <td class="${scoreClass(sc)}">${fmt(sc, 1)}</td>
+      <td style="color:var(--muted);font-size:12px">${s.signal_type || '—'}</td>
+      <td style="font-size:12px">${pat}</td>
+      <td>${mtfIcon(s.mtf_confirmation)}</td>
+      <td>${s.rsi ? fmt(s.rsi, 0) : '—'}</td>
+      <td>${s.volume_ratio ? fmt(s.volume_ratio, 1) + 'x' : '—'}</td>
+      <td>${fmt(s.stop_loss)}</td>
+      <td>${fmt(s.target_1)}</td>
+      <td>${statusBadge(s.status)}</td>
+      <td style="color:var(--muted);font-size:12px">${(s.signal_date || '').substring(0, 10)}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── scanner status ───────────────────────────────────────────────────────── */
+async function loadStatus() {
+  try {
+    const s = await api('/api/scanner/status');
+    const t = s.last_scan_time;
+    document.getElementById('last-scan-txt').textContent =
+      t ? 'Son tarama: ' + t.substring(11, 16) : 'Hiç taranmadı';
+    document.getElementById('c-today').textContent  = s.signals_today ?? '—';
+    document.getElementById('c-open').textContent   = s.open_positions ?? '—';
+    document.getElementById('status-txt').textContent = 'Aktif';
+  } catch(e) {
+    document.getElementById('status-txt').textContent = 'Bağlantı yok';
+    document.getElementById('status-dot').classList.add('red');
+  }
+}
+
+/* ── performance ──────────────────────────────────────────────────────────── */
+async function loadPerformance() {
+  try {
+    const p = await api('/api/stats/performance');
+    const wr = p.win_rate != null ? '%' + (p.win_rate * 100).toFixed(0) : '—';
+    document.getElementById('c-winrate').textContent = wr;
+
+    const ar   = p.avg_return ?? 0;
+    const rEl  = document.getElementById('c-return');
+    rEl.textContent = '%' + fmt(ar, 1);
+    rEl.className   = 'card-value ' + (ar > 0 ? 'pos' : ar < 0 ? 'neg' : '');
+
+    buildPerfChart(p.monthly_breakdown || []);
+  } catch(e) { console.error('loadPerformance:', e); }
+}
+
+function buildPerfChart(monthly) {
+  const ctx = document.getElementById('perf-chart').getContext('2d');
+  const labels = monthly.map(m => m.month || '');
+  let cum = 0;
+  const data = monthly.map(m => { cum += (m.avg_return || 0); return +cum.toFixed(2); });
+
+  if (_perfChart) _perfChart.destroy();
+  _perfChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data,
+        borderColor: '#4f8ef7',
+        backgroundColor: 'rgba(79,142,247,0.08)',
+        fill: true, tension: 0.35, pointRadius: 4, pointHoverRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        label: ctx => ' %' + ctx.parsed.y.toFixed(2),
+      }}},
+      scales: {
+        x: { ticks: { color: '#8b8fa8', font: { size: 11 } }, grid: { color: '#2a2d3e' } },
+        y: { ticks: { color: '#8b8fa8', callback: v => '%' + v }, grid: { color: '#2a2d3e' } },
+      }
+    }
+  });
+}
+
+/* ── pattern stats ────────────────────────────────────────────────────────── */
+async function loadPatterns() {
+  try {
+    const data = await api('/api/stats/patterns');
+    buildPatternChart(data);
+  } catch(e) { console.error('loadPatterns:', e); }
+}
+
+function buildPatternChart(patterns) {
+  if (!patterns.length) {
+    document.getElementById('pat-chart').parentElement.querySelector('.chart-title').textContent =
+      'Pattern Başarı Oranı (veri yok)';
+    return;
+  }
+  const ctx    = document.getElementById('pat-chart').getContext('2d');
+  const labels = patterns.map(p => (p.pattern || '').replace(/_/g, ' '));
+  const rates  = patterns.map(p => +((p.win_rate || 0) * 100).toFixed(1));
+  const colors = rates.map(r => r >= 60 ? '#2ea043' : r >= 40 ? '#d29922' : '#f85149');
+
+  if (_patChart) _patChart.destroy();
+  _patChart = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ data: rates, backgroundColor: colors, borderRadius: 4 }] },
+    options: {
+      indexAxis: 'y', responsive: true,
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        label: ctx => ' %' + ctx.parsed.x.toFixed(1),
+      }}},
+      scales: {
+        x: { max: 100, ticks: { color: '#8b8fa8', callback: v => '%' + v }, grid: { color: '#2a2d3e' } },
+        y: { ticks: { color: '#8b8fa8', font: { size: 11 } }, grid: { display: false } },
+      }
+    }
+  });
+}
+
+/* ── watchlist ────────────────────────────────────────────────────────────── */
+async function loadWatchlist() {
+  try {
+    const wl    = await api('/api/scanner/watchlist');
+    const tbody = document.getElementById('wl-tbody');
+    if (!wl.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">İzleme listesi boş.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = wl.map(w => {
+      const sc  = w.last_score || 0;
+      const cls = sc >= 7 ? 'pos' : sc >= 5.5 ? '' : '';
+      return `<tr>
+        <td style="font-weight:700">${w.ticker}</td>
+        <td class="${cls}">${fmt(sc, 1)}</td>
+        <td>${w.last_signal_type || '—'}</td>
+        <td style="color:var(--muted);font-size:12px">${w.source || 'AUTO'}</td>
+        <td style="color:var(--muted);font-size:12px">${(w.last_checked || '').substring(0, 10) || '—'}</td>
+        <td><span class="badge b-open">${w.status || 'ACTIVE'}</span></td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error('loadWatchlist:', e); }
+}
+
+/* ── trigger scan ─────────────────────────────────────────────────────────── */
+async function triggerScan() {
+  const btn = document.getElementById('btn-scan');
+  btn.disabled = true;
+  btn.textContent = '⏳ Tarıyor...';
+  try {
+    await apiFetch('/api/scanner/run', { method: 'POST' });
+    toast('Tarama başlatıldı.');
+    setTimeout(refreshAll, 5000);
+  } catch(e) {
+    toast('Tarama başlatılamadı.');
+  } finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = '▶ Tara'; }, 8000);
+  }
+}
+
+/* ── modal ────────────────────────────────────────────────────────────────── */
+function openModal(idx) {
+  const s = _signals[idx];
+  if (!s) return;
+  document.getElementById('m-ticker').textContent = s.ticker;
+  document.getElementById('m-score').textContent  = fmt(s.score, 2);
+  document.getElementById('m-type').textContent   = s.signal_type || '—';
+  document.getElementById('m-close').textContent  = fmt(s.close_price);
+  document.getElementById('m-rsi').textContent    = fmt(s.rsi, 1);
+  document.getElementById('m-stop').textContent   = fmt(s.stop_loss);
+  document.getElementById('m-t1').textContent     = fmt(s.target_1);
+  document.getElementById('m-t2').textContent     = fmt(s.target_2);
+  document.getElementById('m-rr').textContent     = fmt(s.risk_reward);
+  document.getElementById('m-vol').textContent    = s.volume_ratio ? fmt(s.volume_ratio, 2) + 'x' : '—';
+  document.getElementById('m-mtf').textContent    = s.mtf_confirmation || '—';
+  document.getElementById('m-pat').textContent    =
+    s.pattern ? s.pattern + (s.pattern_confidence ? ' (' + (s.pattern_confidence * 100).toFixed(0) + '%)' : '') : '—';
+  document.getElementById('m-status').innerHTML  = statusBadge(s.status);
+
+  const aiPanel = document.getElementById('ai-panel');
+  if (s.ai_reasoning) {
+    document.getElementById('m-ai').textContent = s.ai_reasoning;
+    aiPanel.style.display = 'block';
+  } else {
+    aiPanel.style.display = 'none';
+  }
+  document.getElementById('overlay').classList.add('open');
+}
+
+function closeModal(e) {
+  if (!e || e.target === document.getElementById('overlay') || e.currentTarget.tagName === 'BUTTON') {
+    document.getElementById('overlay').classList.remove('open');
+  }
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal({}); });
+
+/* ── WebSocket ────────────────────────────────────────────────────────────── */
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const key   = localStorage.getItem('bist_api_key') || '';
+  const ws    = new WebSocket(`${proto}//${location.host}/ws/signals?api_key=${encodeURIComponent(key)}`);
+  const dot   = document.getElementById('ws-dot');
+
+  ws.onopen    = () => { dot.style.color = '#2ea043'; dot.title = 'WebSocket bağlı'; };
+  ws.onclose   = () => { dot.style.color = '#f85149'; dot.title = 'WS bağlantısı kesildi'; setTimeout(connectWS, 10000); };
+  ws.onerror   = () => { dot.style.color = '#f85149'; };
+  ws.onmessage = e => {
+    try {
+      const sig = JSON.parse(e.data);
+      _signals.unshift(sig);
+      renderSignals();
+      const el = document.getElementById('c-today');
+      if (el.textContent !== '—') el.textContent = (+el.textContent || 0) + 1;
+      toast(`📶 Yeni sinyal: ${sig.ticker} — ${fmt(sig.score, 1)}`);
+    } catch {}
+  };
+}
+
+/* ── bootstrap ────────────────────────────────────────────────────────────── */
+async function refreshAll() {
+  await Promise.allSettled([
+    loadStatus(),
+    loadSignals(),
+    loadPerformance(),
+    loadPatterns(),
+    loadWatchlist(),
+  ]);
+}
+
+function loadDashboard() {
+  refreshAll();
+  connectWS();
+  setInterval(refreshAll, 60_000);
+}
+
+window.onload = () => {
+  const key = localStorage.getItem('bist_api_key');
+  if (!key) {
+    document.getElementById('loginModal').style.display = 'flex';
+  } else {
+    loadDashboard();
+  }
+};
+</script>
+</body>
+</html>
